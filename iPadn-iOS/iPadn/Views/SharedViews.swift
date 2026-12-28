@@ -992,6 +992,7 @@ struct TabReselectScroll: UIViewRepresentable {
         private var lastSelectedID: TabID?
         private var installTask: Task<Void, Never>?
         private var followUpTask: Task<Void, Never>?
+        private var lifecycleObservers: [NSObjectProtocol] = []
         private var fallbackNotified = false
         private var isAttached = false
         private var lastAppliedKinds: [RevealAnimationKind] = []
@@ -1000,6 +1001,37 @@ struct TabReselectScroll: UIViewRepresentable {
         var kinds: [RevealAnimationKind] = []
         var enableVectorIcons = true
         var onVectorFallback: (() -> Void)?
+
+        func startObservingLifecycle() {
+            guard lifecycleObservers.isEmpty else { return }
+            let center = NotificationCenter.default
+            // UIKit may rebuild UITabBar button image views on resume; the
+            // transparent placeholders stay, so missing overlays look like a
+            // text-only tab bar until we re-attach (or fall back to SF Symbols).
+            // didBecomeActive is later than willEnterForeground, after the bar
+            // hierarchy has usually settled.
+            lifecycleObservers.append(center.addObserver(
+                forName: UIApplication.didBecomeActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.refreshVectorIconsAfterForeground()
+                }
+            })
+        }
+
+        /// Force a fresh attach after app resume. Safe to call repeatedly.
+        func refreshVectorIconsAfterForeground() {
+            guard enableVectorIcons else { return }
+            // Skip when overlays are still healthy (e.g. brief inactive from
+            // Control Center) to avoid unnecessary tear-down/rebuild.
+            if isAttached, let bar = watched, TabReselectScroll.hasVectorIcons(in: bar) {
+                return
+            }
+            isAttached = false
+            install()
+        }
 
         func install() {
             installTask?.cancel()
@@ -1074,6 +1106,9 @@ struct TabReselectScroll: UIViewRepresentable {
                              enableVectorIcons: Bool, onVectorFallback: @escaping () -> Void) {
             self.reduceMotion = reduceMotion
             self.onVectorFallback = onVectorFallback
+            if enableVectorIcons, isAttached, let bar = watched, !TabReselectScroll.hasVectorIcons(in: bar) {
+                isAttached = false
+            }
             let needsAttach = !isAttached
                 || watched == nil
                 || watched?.window == nil
@@ -1127,6 +1162,11 @@ struct TabReselectScroll: UIViewRepresentable {
             installTask = nil
             followUpTask?.cancel()
             followUpTask = nil
+            let center = NotificationCenter.default
+            for observer in lifecycleObservers {
+                center.removeObserver(observer)
+            }
+            lifecycleObservers.removeAll()
             detachTapOnly()
         }
 
@@ -1404,11 +1444,22 @@ struct TabReselectScroll: UIViewRepresentable {
         }
     }
 
+    @MainActor
+    static func hasVectorIcons(in root: UIView) -> Bool {
+        var stack: [UIView] = [root]
+        while let view = stack.popLast() {
+            if view is TabVectorIconView { return true }
+            stack.append(contentsOf: view.subviews)
+        }
+        return false
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context: Context) -> Anchor {
         let view = Anchor()
         view.isUserInteractionEnabled = false
         context.coordinator.anchor = view
+        context.coordinator.startObservingLifecycle()
         view.moved = { [weak coordinator = context.coordinator] in coordinator?.install() }
         return view
     }

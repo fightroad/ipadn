@@ -140,4 +140,31 @@ final class RevealIconPathTests: XCTestCase {
         }
         XCTAssertFalse(hasVectorIcon(brokenBar))
     }
+
+    @MainActor
+    func testTabBarVectorIconsReattachAfterOverlayLossLikeAppResume() {
+        let kinds: [RevealAnimationKind] = [.tabSearch, .tabDownloads, .tabPurchased, .tabAccount]
+        let sampleImage = UIImage(systemName: "circle")
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let controller = UITabBarController()
+        controller.viewControllers = (0..<4).map { index in
+            let vc = UIViewController()
+            vc.tabBarItem = UITabBarItem(title: "\(index)", image: sampleImage, tag: index)
+            return vc
+        }
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        controller.view.layoutIfNeeded()
+
+        let bar = controller.tabBar
+        XCTAssertEqual(TabReselectScroll.attachVectorIcons(in: bar, kinds: kinds), .attached)
+        XCTAssertTrue(TabReselectScroll.hasVectorIcons(in: bar))
+
+        // Simulate UIKit rebuilding tab buttons on resume: overlays disappear while
+        // the bar itself remains, leaving only transparent placeholder images.
+        TabReselectScroll.removeVectorIcons(in: bar)
+        XCTAssertFalse(TabReselectScroll.hasVectorIcons(in: bar))
+        XCTAssertEqual(TabReselectScroll.attachVectorIcons(in: bar, kinds: kinds), .attached)
+        XCTAssertTrue(TabReselectScroll.hasVectorIcons(in: bar))
+    }
 }
