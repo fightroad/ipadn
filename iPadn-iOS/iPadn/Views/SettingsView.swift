@@ -337,65 +337,6 @@ struct SettingsView: View {
                 Button("恢复默认设置", role: .destructive) { resetSettings = true }
             }
             }
-            if page == .root {
-            Section {
-                // One compact row: the icon as chosen in 应用图标 (in the appearance
-                // it currently shows), with the name, version and description beside it.
-                HStack(alignment: .center, spacing: 14) {
-                    Image(icons.selected.preview).resizable().scaledToFit().frame(width: 52, height: 52)
-                        .clipShape(RoundedRectangle(cornerRadius: 52 * UX.iconCorner, style: .continuous))
-                        .environment(\.colorScheme, iconScheme)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(verbatim: "iPadn").font(.headline)
-                            Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        Text("搜索、下载和管理你拥有许可的应用安装包，支持 iPhone、iPad、Apple TV 与 Mac。")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.vertical, 2)
-                .accessibilityElement(children: .combine)
-                if let update = store.appUpdate {
-                    NavigationLink(value: AccountRoute.appUpdate) {
-                        Label("iPadn \(update.version) 可以更新", systemImage: "arrow.down.app.fill")
-                            .foregroundStyle(.tint).fontWeight(.semibold)
-                    }
-                    .accessibilityIdentifier("settings.app-update")
-                }
-                Button {
-                    Task {
-                        let reached = await store.checkAppUpdate(force: true)
-                        if !reached { store.errorMessage = AppText.text("暂时无法检查更新，请稍后重试。") }
-                        else if store.appUpdate != nil { store.accountNav.push(.appUpdate) }
-                        else { store.infoMessage = AppText.text("已是最新版本") }
-                    }
-                } label: {
-                    HStack {
-                        Text("检查更新")
-                        Spacer()
-                        if store.appUpdateChecking { ProgressView() }
-                    }
-                }
-                .disabled(store.appUpdateChecking)
-                Toggle("自动检查更新", isOn: $store.settings.appUpdateCheck)
-                    .compatibleOnChange(of: store.settings.appUpdateCheck) { on in
-                        if on {
-                            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
-                            Task { await store.checkAppUpdate() }
-                        }
-                    }
-                Link("项目与更新", destination: SupportLinks.releases)
-            }
-            Section {
-                NavigationLink(value: AccountRoute.support) { SupportRow() }
-                    .accessibilityIdentifier("settings.support")
-                Link(destination: SupportLinks.telegram) { TelegramChannelRow() }
-                    .accessibilityIdentifier("settings.telegram")
-            }
-            }
         }
         .compatibleOnChange(of: store.settings.directTranslation) { on in
             guard on, page == .appearance else { return }

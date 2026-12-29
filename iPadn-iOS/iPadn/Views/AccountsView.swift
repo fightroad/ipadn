@@ -109,7 +109,7 @@ private struct AccountsListContent: View {
                 NavigationLink(value: AccountRoute.testFlight) { Label("TestFlight", systemImage: "airplane") }
                     .accessibilityIdentifier("account.testflight")
                 NavigationLink(value: AccountRoute.settings(.root)) {
-                    AccountSettingsRow(store: store)
+                    AccountSettingsRow()
                 }
                 .accessibilityIdentifier("accounts.settings")
             }
@@ -185,21 +185,8 @@ private struct AccountRowButtonStyle: ButtonStyle {
 }
 
 private struct AccountSettingsRow: View {
-    @ObservedObject var store: ToolStore
-
     var body: some View {
-        HStack {
-            Label("设置", systemImage: "gearshape")
-            if let update = store.appUpdate {
-                Spacer()
-                Text("可更新 v\(update.version)")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .foregroundStyle(UX.onAccent)
-                    .background(UX.tint, in: Capsule())
-            }
-        }
+        Label("设置", systemImage: "gearshape")
     }
 }
 

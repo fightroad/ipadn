@@ -397,8 +397,6 @@ struct ToolSettings: Codable, Equatable {
     var watchNotifications = true
     /// Lets a followed paid app have a target price for drop notifications.
     var targetPrices = true
-    /// Checks GitHub for new iPadn releases, with a notification.
-    var appUpdateCheck = true
     /// Storefronts shown in the search page region picker.
     var searchRegions = StoreRegions.defaultSearchRegions
     /// Storefronts compared on the price page and tracked for followed apps.
@@ -455,14 +453,17 @@ struct ToolSettings: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case store, maxConcurrentDownloads, maxQueuedDownloads, searchLimit, notifications
         case useSignerCache, appearance, plistServer, versionSources, localInstallation, localInstallHost
-        case automaticInstallation, updateNotifications, proMode, watchNotifications, searchRegions, priceRegions, baseCurrency, appUpdateCheck, targetPrices
+        case automaticInstallation, updateNotifications, proMode, watchNotifications, searchRegions, priceRegions, baseCurrency, targetPrices
         case appearanceSchema, compatibleDownloadMode, nativeInstallation, versionSourcesSchema, appLock, appLockDelay, showDiscover, showAppScreenshots, showAppReviews
         case wifiOnlyDownloads, autoInstall
         case downloadLiveActivity, showHistoryIcons, prioritizeDelistedSearchResults, directTranslation
     }
+    /// Legacy key kept only to recognize 1.7.0 settings that defaulted appearance to dark.
+    private enum LegacyCodingKeys: String, CodingKey { case appUpdateCheck }
     init(from decoder: Decoder) throws {
         self.init()
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        let legacy = try decoder.container(keyedBy: LegacyCodingKeys.self)
         store = try values.decodeIfPresent(StoreContext.self, forKey: .store) ?? store
         maxConcurrentDownloads = min(6, max(1, try values.decodeIfPresent(Int.self, forKey: .maxConcurrentDownloads) ?? maxConcurrentDownloads))
         maxQueuedDownloads = min(100, max(1, try values.decodeIfPresent(Int.self, forKey: .maxQueuedDownloads) ?? maxQueuedDownloads))
@@ -500,14 +501,13 @@ struct ToolSettings: Codable, Equatable {
             baseCurrency = decodedCurrency
         }
         compatibleDownloadMode = try values.decodeIfPresent(Bool.self, forKey: .compatibleDownloadMode) ?? compatibleDownloadMode
-        appUpdateCheck = try values.decodeIfPresent(Bool.self, forKey: .appUpdateCheck) ?? appUpdateCheck
         useSignerCache = try values.decodeIfPresent(Bool.self, forKey: .useSignerCache) ?? useSignerCache
         appearance = try values.decodeIfPresent(String.self, forKey: .appearance) ?? appearance
         if !["system", "light", "dark"].contains(appearance) { appearance = "system" }
         // 1.7.0 (the only version writing appUpdateCheck without appearanceSchema)
         // defaulted to dark and saved it like a choice: follow the system instead.
         if try values.decodeIfPresent(Int.self, forKey: .appearanceSchema) == nil,
-           values.contains(.appUpdateCheck), appearance == "dark" { appearance = "system" }
+           legacy.contains(.appUpdateCheck), appearance == "dark" { appearance = "system" }
         plistServer = try values.decodeIfPresent(String.self, forKey: .plistServer) ?? plistServer
         localInstallation = try values.decodeIfPresent(Bool.self, forKey: .localInstallation) ?? plistServer.isEmpty
         localInstallHost = ManifestBuilder.migratedLocalHost(try values.decodeIfPresent(String.self, forKey: .localInstallHost) ?? localInstallHost)
